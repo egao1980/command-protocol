@@ -6,7 +6,14 @@
   :depends-on ("schema-protocol" "policy-protocol" "sexp-protocol")
   :serial t
   :pathname "src"
-  :components ((:file "package"))
+  :components ((:file "package")
+               (:file "conditions")
+               (:file "command")
+               (:file "group")
+               (:file "invocation")
+               (:file "availability")
+               (:file "run")
+               (:file "text"))
   :in-order-to ((test-op (test-op "command-protocol/tests"))))
 
 ;; logic-backend-datalog: policy-protocol evaluates through a logic-protocol
