@@ -71,10 +71,11 @@ COMMAND-ENABLED-WHEN, COMMAND-RETURNS, COMMAND-FUNCTION, COMMAND-OFFLINE."))
 
 ;;; The arguments schema.
 ;;;
-;;; Each argument owns a one-slot schema-protocol schema class; the command's
-;;; schema inherits from them, so every slot is declared once. The classes are
-;;; anonymous and their slot names uninterned: nothing is interned or defined
-;;; in the caller's package, and the classes go away with the command.
+;;; Each argument owns a one-slot schema-protocol schema class, which checks
+;;; its declaration; the command's schema has one slot per argument. The
+;;; classes come from MAKE-SCHEMA with NAME NIL: anonymous, slot names
+;;; uninterned, no accessors, so nothing is interned or defined in the
+;;; caller's package and the classes go away with the command.
 
 (defparameter *reserved-slot-options*
   '(:name :initarg :initargs :initform :initfunction :accessor :reader :writer
@@ -86,27 +87,6 @@ slot's name and initarg, and it defines no function.")
   (error 'invalid-command-declaration
          :name name
          :reason (apply #'format nil control arguments)))
-
-(defun make-schema-class (direct-superclasses direct-slots)
-  (make-instance 'schema-protocol:schema-class
-                 :direct-superclasses direct-superclasses
-                 :direct-slots direct-slots))
-
-(defun argument-slot-specification (slot key type options)
-  "The canonical slot specification of an argument: the one translation of a
-declaration into schema-protocol's slot options. :DEFAULT becomes the initform
-of an optional slot, as in DEFSCHEMA; every other option is passed as given."
-  (let ((default-p (not (eq (getf options :default options) options))))
-    (append (list :name slot :type type :initargs (list key))
-            (when default-p
-              (let ((default (getf options :default)))
-                (list :initform `',default
-                      :initfunction (constantly default)
-                      :optional t)))
-            (loop for (option value) on options by #'cddr
-                  unless (or (eq option :default)
-                             (and default-p (eq option :optional)))
-                    collect option and collect value))))
 
 (defun parse-argument (command-name declaration)
   "A COMMAND-ARGUMENT from DECLARATION: (name type &rest slot-options) or a
@@ -139,8 +119,7 @@ bare name for type T."
            (default-p (not (eq (getf options :default options) options)))
            (schema-class
              (handler-case
-                 (make-schema-class (list (find-class 'schema-protocol:schema-object))
-                                    (list (argument-slot-specification slot key type options)))
+                 (schema-protocol:make-schema nil (list (list* slot type options)))
                (error (condition)
                  (refuse-declaration command-name
                                      "schema-protocol refuses the argument ~S: ~A"
@@ -156,11 +135,15 @@ bare name for type T."
                      :schema-class schema-class))))
 
 (defun make-arguments-schema (arguments)
-  "The schema-protocol schema of ARGUMENTS: a class that inherits one slot from
-each argument's own schema, in declaration order."
-  (make-schema-class (or (reverse (mapcar #'argument-schema-class arguments))
-                         (list (find-class 'schema-protocol:schema-object)))
-                     '()))
+  "The schema-protocol schema of ARGUMENTS: one anonymous class with a slot per
+argument, in declaration order. Each argument's own class has already
+reported an unknown type, so SCHEMA-TYPE-WARNING is muffled here."
+  (handler-bind ((schema-protocol:schema-type-warning #'muffle-warning))
+    (schema-protocol:make-schema
+     nil
+     (mapcar (lambda (argument)
+               (list* (argument-slot argument) (argument-schema argument)))
+             arguments))))
 
 (defun find-argument (command name)
   "The argument of COMMAND that NAME (a keyword, a symbol or a string) names,

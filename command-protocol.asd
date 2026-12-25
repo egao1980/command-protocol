@@ -1,9 +1,9 @@
 (defsystem "command-protocol"
-  :version "0.1.1"
+  :version "0.1.2"
   :description "Declared commands: one declaration per operation (name, typed arguments, groups, availability rule), invocations as data, pending arguments and a text form (stack-command)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "schema-protocol" "0.6.0") "policy-protocol" "sexp-protocol")
+  :depends-on ((:version "schema-protocol" "0.7.0") "policy-protocol" "sexp-protocol")
   :serial t
   :pathname "src"
   :components ((:file "package")
