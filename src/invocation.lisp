@@ -50,19 +50,26 @@ A last key with no value supplies nothing."
         when (and argument (rest tail))
           collect argument))
 
+(defparameter *value-check-options*
+  '(:min-length :max-length :minimum :maximum :pattern :format)
+  "The slot options SCHEMA-PROTOCOL:VALIDATE-VALUE takes; the others of an
+argument declaration (:optional, :default, :description...) check nothing.")
+
 (defun validate-argument-value (argument value coerce)
   "VALUE as schema-protocol returns it for ARGUMENT's schema; second value the
 schema-protocol issue when it does not fit, else NIL."
-  (handler-case
-      (values (slot-value (schema-protocol:validate (argument-schema-class argument)
-                                                    (list (argument-name argument) value)
-                                                    :coerce coerce)
-                          (argument-slot argument))
-              nil)
-    (schema-protocol:schema-validation-error (condition)
-      (values nil
-              (or (first (schema-protocol:schema-validation-error-issues condition))
-                  (error condition))))))
+  (destructuring-bind (type &rest options) (argument-schema argument)
+    (handler-case
+        (values (apply #'schema-protocol:validate-value type value
+                       :coerce coerce
+                       (loop for (option option-value) on options by #'cddr
+                             when (member option *value-check-options*)
+                               collect option and collect option-value))
+                nil)
+      (schema-protocol:schema-validation-error (condition)
+        (values nil
+                (or (first (schema-protocol:schema-validation-error-issues condition))
+                    (error condition)))))))
 
 (defun check-argument (command argument value coerce)
   "The validated VALUE of ARGUMENT and T. A value that does not fit signals
